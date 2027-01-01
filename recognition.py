@@ -12,6 +12,11 @@ GALLERY_DRAWS = 100
 TEST_SEED = 43
 CLASSICAL = {"LBP": 2560, "HOG": 8100, "Dense SIFT": 6272}
 DEEP = {"MobileNetV3-Large": 512, "SFace": 128, "InsightFace R50": 512}
+# OpenCV FaceRecognizerSF::alignCrop, in 112 px coordinates (face_recognize.cpp).
+TEMPLATE_112 = np.array([
+    [38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366],
+    [41.5493, 92.3655], [70.7299, 92.2041],
+])
 
 
 def lbp(image, grid_size):
@@ -102,6 +107,23 @@ def align(image, face, sface):
     return sface.alignCrop(image, row)
 
 
+def align_gray(gray, points):
+    """Fit the same five-point layout directly at the classical descriptors' resolution."""
+    # OpenCV's alignCrop always outputs 112 px. Warp the original grayscale
+    # image once to avoid upsampling a smaller crop and changing its texture.
+    target = TEMPLATE_112 * (IMAGE_SIZE / 112)
+    # One scale and rotation for both axes: x' = ax - by + tx, y' = bx + ay + ty.
+    equations = []
+    for x, y in points:
+        equations.extend([[x, -y, 1, 0], [y, x, 0, 1]])
+    params, _, rank, _ = np.linalg.lstsq(equations, target.ravel(), rcond=None)
+    if rank != 4 or not np.isfinite(params).all():
+        raise ValueError("Invalid landmarks for similarity alignment")
+    a, b, tx, ty = params
+    transform = np.array([[a, -b, tx], [b, a, ty]])
+    return cv.warpAffine(gray, transform, (IMAGE_SIZE, IMAGE_SIZE))
+
+
 def rgb_extractor(path):
     net = cv.dnn.readNetFromONNX(str(path))
 
@@ -126,26 +148,27 @@ def extract_features(data, weights, test, faces):
         "InsightFace R50": rgb_extractor(weights / R50),
     }
     methods = CLASSICAL | DEEP
-    conditions = {"whole": methods, "box": methods}
+    views = ["whole", "box"]
     if any(f and f.points is not None for f in faces):
-        conditions["aligned"] = DEEP
+        views.append("aligned")
     matrices = {(view, name): np.zeros((len(test), dim), np.float32)
-                for view, group in conditions.items() for name, dim in group.items()}
+                for view in views for name, dim in methods.items()}
     for i, (sample, face) in enumerate(zip(test, faces, strict=True)):
         image = read_image(data, sample.idx)
         # Match A3's direct JPEG grayscale decoding for classical descriptors.
         gray = read_image(data, sample.idx, cv.IMREAD_GRAYSCALE)
-        for view, group in conditions.items():
+        for view in views:
             if view != "whole" and face is None:
                 continue  # retain its row, masked as a failure during ranking
             if view == "aligned":
+                gray_input = align_gray(gray, face.points)
                 color_input = align(image, face, sface)
             else:
                 color = image if view == "whole" else crop(image, face.box)
                 mono = gray if view == "whole" else crop(gray, face.box)
-                gray_input = cv.resize(mono, (128, 128), interpolation=cv.INTER_AREA)
+                gray_input = cv.resize(mono, (IMAGE_SIZE, IMAGE_SIZE), interpolation=cv.INTER_AREA)
                 color_input = cv.resize(color, (112, 112), interpolation=cv.INTER_AREA)
-            for name, dimension in group.items():
+            for name, dimension in methods.items():
                 pixels = gray_input if name in CLASSICAL else color_input
                 vector = extractors[name](pixels).ravel().astype(np.float32)
                 norm = np.linalg.norm(vector)

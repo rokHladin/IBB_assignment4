@@ -4,7 +4,7 @@ import unittest
 import numpy as np
 
 from detection import Face, Sample, calibrate, fit_calibration, iou
-from recognition import crop, gallery_trials, probe_ranks
+from recognition import TEMPLATE_112, align_gray, crop, gallery_trials, probe_ranks
 
 
 class DetectionTests(unittest.TestCase):
@@ -27,6 +27,24 @@ class DetectionTests(unittest.TestCase):
         image = np.arange(20).reshape(4, 5)
         box = np.array([-0.5, 1.9, 3.6, 6.1])
         np.testing.assert_array_equal(crop(image, box), image[1:, :4])
+
+
+class AlignmentTests(unittest.TestCase):
+    def test_rotate_scale_and_translate_back_to_grayscale_template(self):
+        # A known 90-degree rotation, 2x enlargement and translation.
+        target = TEMPLATE_112 * (128 / 112)
+        points = np.column_stack((300 - 2 * target[:, 1], 2 * target[:, 0] + 20))
+        gray = np.zeros((320, 320), np.uint8)
+        for i, (x, y) in enumerate(target.round().astype(int), 1):
+            gray[2 * x + 20, 300 - 2 * y] = 40 * i
+        aligned = align_gray(gray, points)
+        self.assertEqual(aligned.shape, (128, 128))
+        for i, (x, y) in enumerate(target.round().astype(int), 1):
+            self.assertEqual(aligned[y, x], 40 * i)
+
+    def test_degenerate_landmarks_raise(self):
+        with self.assertRaises(ValueError):
+            align_gray(np.zeros((128, 128), np.uint8), np.ones((5, 2)))
 
 
 class RankingTests(unittest.TestCase):

@@ -31,7 +31,7 @@ The last command runs the local edge-case tests in the project directory. Rebuil
 ## Follow one image through the code
 
 1. [detection.py](detection.py) groups annotations by image ID, retains the largest target, runs all three detector families and fits median box corrections on the training set. The test mean IoU determines which predictions go forward. No test annotation is used to crop a recognition input.
-2. [recognition.py](recognition.py) uses the same sorted test IDs, gallery sampling and classical descriptors as A3. Each input is processed once per extractor. The embeddings stay in memory. All draws index the resulting cosine similarity matrices.
+2. [recognition.py](recognition.py) uses the same sorted test IDs, gallery sampling and classical descriptors as A3. All six extractors use whole images, resized boxes and five-point aligned faces. The alignment template is scaled to 128 × 128 for the grayscale descriptors and 112 × 112 for the networks. Both sample the original image directly. The embeddings stay in memory. All draws index the resulting cosine similarity matrices.
 3. [figures.py](figures.py) plots all 50 CMC ranks from the CSV and reconstructs the illustrated inputs from saved detections. The example IDs refer to the original split and are used only for the report.
 4. [run.py](run.py) ties the steps together. A detector miss is logged. Unreadable images, invalid boxes, incorrect weights and invalid feature vectors stop the run.
 

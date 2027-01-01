@@ -1,1 +1,0 @@
-- Test performance of handcrafted feature extractors on aligned images 

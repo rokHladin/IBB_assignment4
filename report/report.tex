@@ -12,37 +12,49 @@
 \author{\IEEEauthorblockN{Rok Hladin}
 \IEEEauthorblockA{Image Based Biometry, Assignment 4, FRI, University of Ljubljana}}
 \maketitle
-
+% Queue the full-width results figure in column one so it prints below Table I.
 \begin{figure*}[!b]
 \centering
-\includegraphics[width=\linewidth]{detection.pdf}
-\caption{Calibrated YuNet boxes (dashed cyan) and primary annotations (solid yellow). The first two portraits illustrate misses by other detectors. The last two show the lowest and median YuNet overlap. Labels give the image ID and YuNet IoU.}
+\includegraphics[width=.88\linewidth]{detection.pdf}
+\caption{Calibrated YuNet detections (dashed cyan) and annotations (solid yellow). Labels give the image ID and YuNet IoU.}
 \label{fig:det}
 \end{figure*}
 
-\section{Experimental protocol}
-We repeated Assignment 3 (A3) to test whether a tight face box helps identification and how much the result depends on landmark alignment.
+\section{Methodology}
+We evaluated face detection separately from identification. We measured intersection over union (IoU) against the largest annotation per image. IoU divides overlap by union area. Misses scored zero. Viola--Jones (VJ) kept the largest box from the first successful cascade. Neural detectors kept the highest-scoring face above threshold.
 
-\subsection{Data and evaluation}
-We kept the CelebA-HQ-small split with 461 training and 395 test images at \(1024\times1024\) pixels. Each split has 50 identities, with none in common. Where several faces are annotated, we took the largest annotation as the target, giving one evaluation per image.
+To calibrate boxes, we fitted median offsets and size ratios relative to predicted width and height on training detections. We clipped adjusted boxes to the image.
 
-For identification, we sorted the test images by ID and repeated A3's 100 random draws (seed 43). Each draw enrolled one image per identity and used the other 345 images as probes. All methods shared these draws. We ranked the 50 gallery entries by cosine similarity of unit-length descriptors, assigning ties the worst matching rank.
+We resized whole images and crops to squares. For alignment we mapped eye, nose and mouth landmarks to a template by rotation, translation and uniform scaling. We ranked unit-length descriptors by cosine similarity, giving ties the worst rank. The cumulative match characteristic (CMC) measures the share of probes correctly identified by each rank. A missing probe or genuine gallery detection fails at every rank.
 
-The cumulative match characteristic (CMC) at rank \(k\) is the fraction of probes with the correct identity among the top \(k\), averaged across draws. A missing probe or genuine gallery detection fails at every rank. The 34,500 attempts reuse images, so they are dependent observations. Overlap with external face pretraining data was not audited.
+\section{Experiments}
+We kept the CelebA-HQ-small split from Assignment 3 (A3), with 461 training and 395 test images at \(1024\times1024\) pixels. Each split contained 50 identities, with none in common.
 
-\section{Experiment I: Face detection}
-We reran A3's Viola--Jones (VJ) baseline and its tuned cascade. The default cascade used a scale factor of 1.10, five neighbors and a 30\,px minimum side. The tuned \texttt{alt} cascade used 1.03, one neighbor and 250\,px. On a miss, the fallback version tried \texttt{alt2}, default, then profile in both orientations. We kept the largest box from the first successful cascade.
+\subsection{Face detection (I)}
+Default VJ used scale factor 1.10, five neighbors and a 30\,px minimum side. A3's tuned \texttt{alt} used 1.03, one neighbor and 250\,px. On a miss, the fallback variant tried \texttt{alt2}, default and both profile orientations.
+
+We ran \model{https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet}{YuNet} and InsightFace's \model{https://github.com/deepinsight/insightface/tree/master/model_zoo}{SCRFD-10GF} at \(320\times320\) with score thresholds .8 and .5, respectively. We calibrated YuNet, SCRFD and VJ with fallbacks separately.
 
 \newpage
-We ran \model{https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet}{YuNet} and InsightFace's \model{https://github.com/deepinsight/insightface/tree/master/model_zoo}{SCRFD-10GF} on \(320\times320\) inputs and kept the highest confidence face above each score threshold (0.8 and 0.5, respectively).
+\subsection{Identification (II and III)}
+We tested six extractors on whole images (II), then on resized boxes and five-point aligned faces from the detector with the highest mean test IoU (III).
 
-We calibrated the VJ fallback pipeline, YuNet and SCRFD separately with four medians from training detections. We measured the target's top left offset and size relative to predicted width and height, then clipped adjusted boxes to the frame. Intersection over union (IoU) divides overlap area by union area. Misses score zero.
+We retained A3's \(128\times128\) grayscale features. Uniform LBP pools texture in a \(16\times16\) grid. HOG uses 8\,px cells, nine unsigned bins and \(2\times2\)-cell blocks. Dense RootSIFT concatenates 49 descriptors from a fixed grid.
 
-\medskip
+We used frozen face embeddings from \(112\times112\) RGB images. \model{https://github.com/yakhyo/face-recognition/releases/tag/v0.0.1}{MobileNetV3-Large} (MS1MV2) and \model{https://github.com/deepinsight/insightface/tree/master/model_zoo}{InsightFace R50} (WebFace600K) take pixels in $[-1,1]$ and return 512 values. We chose \model{https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface}{SFace} for its compact 128-value embedding. It handles scaling internally.
+
+We used the same 100 draws (seed 43, sorted image IDs) for all methods. Each enrolled one image per identity and used the remaining 345 as probes. We averaged CMC curves across draws and reported Rank-1 and Rank-5.
+
+\section{Results and Discussion}
+\subsection{Results}
+\textit{Detection.} Calibrated YuNet detected all 395 faces and had the highest mean IoU (.9051, Table~\ref{tab:det}, Fig.~\ref{fig:det}).
+
+\smallskip
+
 \noindent\begin{minipage}{\linewidth}
-\captionof{table}{Test localization on 395 images. Thresholds give the percentage reaching each IoU.}
+\captionof{table}{Test IoU and percentage meeting each threshold.}
 \label{tab:det}
-\centering\footnotesize\setlength{\tabcolsep}{2pt}\renewcommand{\arraystretch}{1.13}
+\centering\footnotesize\setlength{\tabcolsep}{2pt}\renewcommand{\arraystretch}{1.02}
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
 \toprule
 Detector & Miss & Mean & Median & $\ge .50$ & $\ge .70$ & $\ge .80$\\
@@ -60,25 +72,17 @@ YuNet calibrated & 0 & \textbf{.9051} & \textbf{.9109} & 100 & 100 & 97.5\\
 \end{tabular*}
 \end{minipage}
 
-\medskip
-Calibration raised mean IoU by .0947 for VJ with fallbacks and .0008 for YuNet (Table~\ref{tab:det}). It reshaped square VJ boxes (width and height factors .833 and 1.145) but barely changed YuNet boxes (.998 and .991).
-
-Raw YuNet placed three more images above .80. We selected \textbf{calibrated YuNet} by mean test IoU for all 395 images in Experiment III (Fig.~\ref{fig:det}). This selection uses the same test set as the pipeline evaluation.
-
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=\linewidth]{cmc.pdf}
-\caption{Mean test CMC over the same 100 galleries. The horizontal axis uses a log scale to separate early ranks. The right panel magnifies the 94--100\% range for the three neural networks using YuNet landmarks.}
+\caption{Mean test CMC over the same 100 galleries. All panels use the same vertical scale and logarithmic rank axis. Dense SIFT uses RootSIFT normalization.}
 \label{fig:cmc}
 \end{figure*}
 \newpage
-\section{Experiments II and III: Identification}
-All six extractors used square resizes of whole images (II) and calibrated crops (III). For neural networks we also aligned the original image to a fixed template. A similarity transform maps five YuNet landmarks (eyes, nose and mouth corners) by rotation, translation and uniform scaling.
+Calibration raised mean IoU by .0947 for VJ with fallbacks and .0008 for YuNet. The fitted width and height factors were .833 and 1.145 for VJ, versus .998 and .991 for YuNet.
 
-\subsection{Descriptors}
-We retained A3's \(128\times128\) grayscale features. Uniform LBP pools texture in a \(16\times16\) grid. HOG uses 8\,px cells, nine unsigned bins and \(2\times2\)-cell blocks. Dense RootSIFT concatenates 49 descriptors from a fixed grid.
-
-The frozen networks produce face embeddings from \(112\times112\) RGB images. We used A3's \model{https://github.com/yakhyo/face-recognition/releases/tag/v0.0.1}{MobileNetV3-Large} (MS1MV2) and \model{https://github.com/deepinsight/insightface/tree/master/model_zoo}{InsightFace R50} (WebFace600K) with pixels scaled to $[-1,1]$. Both output 512 values. We chose \model{https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface}{SFace} to test a smaller, 128-dimensional representation. OpenCV converts BGR to RGB and the model handles scaling.
+\medskip
+\textit{Identification.} Resized YuNet boxes raised Rank-1 over whole images for all classical descriptors and lowered it for every network (Table~\ref{tab:main}, Fig.~\ref{fig:cmc}). MobileNetV3 lost 33.50 percentage points.
 
 \medskip
 \noindent\begin{minipage}{\linewidth}
@@ -102,23 +106,20 @@ InsightFace R50 & \textbf{99.18} & \textbf{99.55} & \textbf{95.09} & \textbf{98.
 \end{minipage}
 
 \medskip
-Cropping improved Rank-1 for all three classical descriptors but reduced it for every neural network (Table~\ref{tab:main}, Fig.~\ref{fig:cmc}). MobileNetV3 lost 33.50 percentage points. Even a well-localized rectangle can distort the face when resized to a square (Fig.~\ref{fig:input}).
+All networks achieved their highest Rank-1 accuracy with alignment (Table~\ref{tab:aligned}). HOG and RootSIFT gained 2.59 and 0.89 points over boxes at Rank-5 despite small Rank-1 losses. LBP fell at both ranks.
 
-\newpage
+\medskip
 \noindent\begin{minipage}{\linewidth}
-\centering\includegraphics[width=.90\linewidth]{inputs.pdf}
-\captionof{figure}{Image 14573 (IoU .823). R50 ranked the correct match first in 87/87 whole, 8/87 box and 87/87 aligned trials.}
-\label{fig:input}
-\end{minipage}
-
-\subsection{Effect of landmark alignment}
-\noindent\begin{minipage}{\linewidth}
-\captionof{table}{Experiment III with alignment (\%). Gains are Rank-1 percentage points over resized boxes.}
+\captionof{table}{Aligned accuracy (\%) and Rank-1 change from resized boxes in percentage points.}
 \label{tab:aligned}
 \centering\small\setlength{\tabcolsep}{2pt}
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
 \toprule
-Extractor & Rank-1 & Rank-5 & Gain\\
+Extractor & Rank-1 & Rank-5 & Change\\
+\midrule
+LBP & 11.02 & 27.12 & $-2.95$\\
+HOG & 15.59 & 33.61 & $-0.23$\\
+Dense RootSIFT & 17.09 & 35.05 & $-0.09$\\
 \midrule
 MobileNetV3-Large & 95.30 & 98.64 & +50.13\\
 SFace & 96.99 & 99.25 & +39.41\\
@@ -127,18 +128,33 @@ InsightFace R50 & \textbf{99.55} & \textbf{99.60} & +4.46\\
 \end{tabular*}
 \end{minipage}
 
-\medskip
-Alignment improved on whole images for all networks (Table~\ref{tab:aligned}). R50 errors fell from 282 to 156. Geometry and context both changed, so their effects remain confounded.
+\newpage
+\textit{Individual cases.} R50 made 79 Rank-1 errors on image 14573 with boxes and none with alignment (Fig.~\ref{fig:input}).
 
-\subsection{Where the remaining errors occur}
+\smallskip
 \noindent\begin{minipage}{\linewidth}
-\centering\includegraphics[width=.90\linewidth]{label118.pdf}
-\captionof{figure}{The three aligned images assigned label 118. Calibrated YuNet IoUs were .925, .908 and .953, respectively.}
+\centering\includegraphics[width=.72\linewidth]{inputs.pdf}
+\captionof{figure}{Image 14573 (IoU .823). R50 hits were 87, 8 and 87 in 87 draws.}
+\label{fig:input}
+\end{minipage}
+
+\medskip
+Label 118 accounted for 138 of 156 aligned R50 Rank-1 errors (Fig.~\ref{fig:label}). Image 3694 failed in all 62 probe trials. In all 38 draws with 3694 enrolled, both other probes failed.
+
+\smallskip
+\noindent\begin{minipage}{\linewidth}
+\centering\includegraphics[width=.72\linewidth]{label118.pdf}
+\captionof{figure}{Label 118 after alignment. All three IoUs exceed .90.}
 \label{fig:label}
 \end{minipage}
 
-\smallskip
-Label 118 contributed 138 of 156 Rank-1 errors (Fig.~\ref{fig:label}). Image 3694 failed all 62 times as a probe. In all 38 draws with 3694 enrolled, both other probes failed. We retained all labels and trials.
+\subsection{Discussion}
+VJ's square boxes needed more reshaping than YuNet's to fit the tall annotations. Even an accurate box can hurt recognition. Resizing the crop in Fig.~\ref{fig:input} widened the face, whereas alignment preserved its proportions.
 
+Alignment also changes context and pixel sampling. Either could affect LBP's texture comparisons. A single reference can affect many trials. The pattern for label 118 does not prove a labeling error.
 
+The draws reuse the same images. Detector selection and pipeline evaluation shared a test set. Overlap with pretraining data was not audited.
+
+\section{Conclusion}
+YuNet with calibration led detection. Aligned R50 gave the best identification accuracy. All handcrafted descriptors achieved their best Rank-1 with resized boxes.
 \end{document}

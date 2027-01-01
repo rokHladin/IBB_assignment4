@@ -15,6 +15,7 @@ const cards=[
 [4,'Two other photos beat the genuine match. What counts as a hit?','The correct match is third. Rank-1 fails and Rank-5 succeeds. Ties take the worst rank.'],
 [4,'What if the genuine reference has no detection?','Its probes still count. Their ranks are infinite, so they fail at every cutoff. Dropping them would inflate accuracy.'],
 [5,'Where did 34,500 attempts come from?','Each draw enrolls one image for each of 50 identities. That leaves 395 − 50 = 345 probes. We repeat 100 times using the same draws for each method.'],
+[5,'Did landmark alignment help handcrafted features?','Compared with boxes, HOG and RootSIFT improved at Rank-5 but were slightly lower at Rank-1. LBP fell at both ranks. Alignment also changes context and pixel sampling, so the results cannot tell us which change mattered most.'],
 [5,'What can you conclude from label 118?','It contributed 138 of 156 aligned R50 first-place errors. Repeating the same few images can concentrate errors. This alone cannot establish that the label is wrong.']]
 let i=0;const el=id=>document.getElementById(id)
 function update(){const [n,q,a]=cards[i];el('q').textContent=q;el('count').textContent='Question '+(i+1)+' of '+cards.length;el('answer').hidden=true;el('answer').textContent=a;el('reveal').hidden=false;el('review').href='index.html#'+n;el('next').textContent=i===cards.length-1?'Start again ↻':'Next question →'}

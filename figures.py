@@ -26,7 +26,7 @@ STYLES = {
 def plot_curves(out):
     with (out / "cmc.csv").open() as stream:
         curves = list(csv.DictReader(stream))
-    fig, axes = plt.subplots(1, 3, figsize=(7.1, 2.38), gridspec_kw={"width_ratios": [1, 1, .84]})
+    fig, axes = plt.subplots(1, 3, figsize=(7.1, 2.38))
     fig.subplots_adjust(left=.067, right=.985, bottom=.295, top=.88, wspace=.31)
     for ax, view, title in zip(axes, ("whole", "box", "aligned"),
                                ("II   Whole image", "III   Resized box", "III   Aligned face"), strict=True):
@@ -35,12 +35,8 @@ def plot_curves(out):
         ax.set_xticks([1, 2, 5, 10, 20, 50], ["1", "2", "5", "10", "20", "50"])
         ax.xaxis.set_minor_locator(NullLocator())
         ax.set_xlim(.95, 53)
-        if view == "aligned":
-            ax.set_ylim(.94, 1.003)
-            ax.set_yticks([.94, .96, .98, 1])
-        else:
-            ax.set_ylim(0, 1.04)
-            ax.set_yticks(np.arange(0, 1.01, .2))
+        ax.set_ylim(0, 1.04)
+        ax.set_yticks(np.arange(0, 1.01, .2))
         ax.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
         ax.grid(color="#dce2e7", linewidth=.5)
         ax.tick_params(length=0, pad=3, labelsize=7)
